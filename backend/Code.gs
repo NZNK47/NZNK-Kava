@@ -5,6 +5,8 @@
  *  - doPost: приймає відгук із сайту, записує його в першу вкладку таблиці й надсилає лист на пошту.
  *  - doGet:  віддає сайту лише відгуки зі статусом «Опубліковано» або «Виправлено» (без контактів гостей).
  *
+ * Джерело переходу (UTM) записується в 9-ту колонку «Джерело (UTM)».
+ *
  * Модерація: позитивні відгуки (4–5★) отримують статус «На модерації» і з'являються на сайті,
  * лише коли ви вручну виберете в таблиці статус «Опубліковано». Негативні (1–3★) мають статус
  * «Потребує уваги»; після вирішення проблеми змініть його на «Виправлено» — тоді відгук теж потрапить на сайт.
@@ -27,7 +29,7 @@ const PUBLIC_REVIEWS_LIMIT = 10;                           // скільки в�
 const LIMITS = { message: 600, name: 60, contact: 40, tag: 40, tags: 6 };
 const MAX_PER_HOUR = 40; // загальний ліміт нових відгуків на годину (захист від спаму й лавини листів)
 
-const HEADERS = ["Дата", "Оцінка", "Настрій", "Теги", "Коментар", "Ім'я", "Контакт", "Статус (для сайту)"];
+const HEADERS = ["Дата", "Оцінка", "Настрій", "Теги", "Коментар", "Ім'я", "Контакт", "Статус (для сайту)", "Джерело (UTM)"];
 
 /* ---------- Допоміжні функції ---------- */
 
@@ -128,6 +130,7 @@ function doPost(e) {
     if (isDuplicate_([rating, message, tags, authorName, contact])) return json_({ ok: true, duplicate: true });
     if (rateLimited_()) return json_({ ok: false, error: "rate_limit" });
 
+    const trafficSource = clean_(data.trafficSource, 80) || "direct"; // utm_source / utm_medium / utm_campaign із сайту
     const sentiment = isNegative ? "Негативний / Увага" : "Позитивний";
     const status = isNegative ? STATUS.ATTENTION : STATUS.PENDING;
 
@@ -137,7 +140,7 @@ function doPost(e) {
     if (sheet.getLastRow() === 0) setupSheet_(sheet);
     const row = sheet.getLastRow() + 1;
     sheet.getRange(row, 4, 1, 4).setNumberFormat("@");
-    sheet.getRange(row, 1, 1, HEADERS.length).setValues([[new Date(), rating, sentiment, tags, message, authorName, contact, status]]);
+    sheet.getRange(row, 1, 1, HEADERS.length).setValues([[new Date(), rating, sentiment, tags, message, authorName, contact, status, trafficSource]]);
     sheet.getRange(row, 1).setNumberFormat(DATE_FORMAT);
 
     // 2. Лист на пошту (якщо ліміт листів вичерпано, відгук усе одно лишається в таблиці)
