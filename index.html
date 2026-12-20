@@ -12,6 +12,85 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
+  <!-- ===== Аналітика: Google Analytics 4 (gtag.js) + Microsoft Clarity =====
+       Запускається ОДРАЗУ при відкритті сторінки (модель opt-out): нічого не чекає на клік у банері.
+       Єдиний виняток: у localStorage вже є nznk_cookies = 'disabled' (людина раніше натиснула «Вимкнути»). -->
+  <script>
+    (function () {
+      var GA_ID = 'G-XD1L0CPV3L';        // Google Analytics 4 (вимірювальний ID)
+      var CLARITY_ID = 'zw75jhmbey';     // Microsoft Clarity
+      var KEY = 'nznk_cookies';
+      var w = window, d = document, off = false;
+      try { off = localStorage.getItem(KEY) === 'disabled'; } catch (e) {}
+
+      w.dataLayer = w.dataLayer || [];
+      w.gtag = function () { w.dataLayer.push(arguments); };
+      w.__nznkAnalyticsOff = off;
+
+      // UTM-мітки з адреси → sessionStorage (передаються у форму відгуку)
+      try {
+        var q = new URLSearchParams(location.search), found = {}, any = false;
+        ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) {
+          var v = q.get(k);
+          if (v) { found[k] = v.replace(/[^\w\-.~ ]/g, '').slice(0, 80); any = true; }
+        });
+        if (any) sessionStorage.setItem('nznk_utm', JSON.stringify(found));
+      } catch (e) {}
+      w.nznkUtm = function () { try { return JSON.parse(sessionStorage.getItem('nznk_utm') || '{}'); } catch (e) { return {}; } };
+
+      // Події GA4: gtag('event', ...). Персональних даних (ім'я, контакт, текст відгуку) в події НЕ передаємо
+      w.nznkTrack = function (name, params) {
+        if (w.__nznkAnalyticsOff) return;
+        try { w.gtag('event', name, params || {}); } catch (e) {}
+      };
+
+      function clearCookies() {
+        var names = d.cookie.split(';').map(function (c) { return c.split('=')[0].trim(); })
+          .filter(function (n) { return /^(_ga|_gid|_gat|_gcl|_clck|_clsk)/.test(n); });
+        var host = location.hostname, parts = host.split('.'), domains = ['', host];
+        for (var i = 1; i < parts.length - 1; i++) domains.push('.' + parts.slice(i).join('.'));
+        names.forEach(function (n) {
+          domains.forEach(function (dom) {
+            d.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + (dom ? '; domain=' + dom : '');
+          });
+        });
+      }
+
+      w.nznkAnalytics = {
+        isOff: function () { return !!w.__nznkAnalyticsOff; },
+        disable: function () {                       // кнопка «Вимкнути»
+          try { localStorage.setItem(KEY, 'disabled'); } catch (e) {}
+          w.__nznkAnalyticsOff = true;
+          w['ga-disable-' + GA_ID] = true;
+          try { w.gtag('consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied' }); } catch (e) {}
+          try { if (w.clarity) { w.clarity('stop'); w.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' }); } } catch (e) {}
+          clearCookies();
+          d.dispatchEvent(new CustomEvent('nznk:cookie-choice'));
+        },
+        enable: function () {                        // повторне ввімкнення з політики cookie
+          try { localStorage.setItem(KEY, 'accepted'); } catch (e) {}
+          location.reload();
+        }
+      };
+
+      if (off) { w['ga-disable-' + GA_ID] = true; return; }   // opt-out: скрипти не запускаємо
+
+      // Google Analytics 4 (gtag.js)
+      w.gtag('js', new Date());
+      w.gtag('config', GA_ID);
+      var g = d.createElement('script');
+      g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+      d.head.appendChild(g);
+
+      // Microsoft Clarity (стандартний сніпет)
+      (function (c, l, a, r, i, t, y) {
+        c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments); };
+        t = l.createElement(r); t.async = 1; t.src = 'https://www.clarity.ms/tag/' + i;
+        y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
+      })(w, d, 'clarity', 'script', CLARITY_ID);
+    })();
+  </script>
+
   <!-- Фавікон: кавове зерно (SVG, вбудований у файл) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23F4EBDD%22/%3E%3Cg transform=%22rotate%2835 32 32%29%22%3E%3Cellipse cx=%2232%22 cy=%2232%22 rx=%2216%22 ry=%2223%22 fill=%22%235C2A0F%22/%3E%3Cpath d=%22M32 10C24 20 40 26 32 32S24 44 32 54%22 fill=%22none%22 stroke=%22%23F4EBDD%22 stroke-width=%223.2%22 stroke-linecap=%22round%22/%3E%3C/g%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -186,6 +265,31 @@
     .dev-link { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; padding-bottom: 2px; transition: background-size .35s cubic-bezier(.2,.8,.2,1), color .25s; }
     .dev-link:hover, .dev-link:focus-visible { background-size: 100% 1px; color: rgb(var(--c-ink)); }
     .dev-link:focus-visible { outline: 2px solid rgb(var(--c-ink)); outline-offset: 4px; border-radius: .25rem; }
+
+    /* ---------- Cookie-банер (без затемнення екрана) ---------- */
+    .cookie-banner { position: fixed; z-index: 55; right: 24px; bottom: 24px; width: min(440px, calc(100vw - 48px));
+                     padding: 1.15rem 1.25rem 1.2rem; border-radius: 1.25rem; background: #1C120C; color: #F3E6D3;
+                     border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .6), 0 4px 14px rgba(0, 0, 0, .3);
+                     opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(28px);
+                     transition: opacity .55s ease, transform .55s cubic-bezier(.2,.8,.2,1), visibility 0s linear .55s; }
+    .cookie-banner.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transform: none;
+                                transition: opacity .55s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
+    .cookie-text { font-size: .9rem; line-height: 1.55; }
+    .cookie-link { color: #F3E6D3; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(243 230 211 / .5); transition: text-decoration-color .2s; }
+    .cookie-link:hover { text-decoration-color: #F3E6D3; }
+    .cookie-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+    .cookie-btn { display: inline-flex; align-items: center; justify-content: center; padding: .7rem 1.5rem; border-radius: 9999px; font-size: .875rem; font-weight: 600;
+                  transition: background-color .25s, transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; }
+    .cookie-btn--primary { background: #F3E6D3; color: #1C120C; }
+    .cookie-btn--primary:hover { background: #fff; transform: scale(1.04); }
+    .cookie-btn--ghost { background: transparent; color: #F3E6D3; border: 1px solid rgb(243 230 211 / .35); }
+    .cookie-btn--ghost:hover { border-color: rgb(243 230 211 / .75); background: rgb(243 230 211 / .06); }
+    .cookie-banner a:focus-visible, .cookie-banner button:focus-visible { outline: 2px solid #F3E6D3; outline-offset: 3px; }
+    @media (max-width: 639px) {                      /* мобільний: по центру знизу, max-width 440px, відступи 24px */
+      .cookie-banner { left: 50%; right: auto; max-width: 440px; transform: translate(-50%, 28px); }
+      .cookie-banner.is-visible { transform: translate(-50%, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) { .cookie-banner, .cookie-banner.is-visible { transition: opacity .2s; transform: none; } .cookie-btn { transition: none; } @media (max-width: 639px) { .cookie-banner, .cookie-banner.is-visible { transform: translateX(-50%); } } }
 
     /* Юридичні вікна */
     .legal-body { font-size: .95rem; line-height: 1.65; color: rgb(var(--c-bean));
@@ -596,7 +700,7 @@
         <!-- ПРАВА КОЛОНКА: інтерактивна форма -->
         <div class="rounded-3xl border border-ink/10 bg-surface p-6 shadow-[0_18px_50px_-24px_rgba(0,0,0,.35)] sm:p-8 lg:self-start">
 
-          <form id="fbForm" novalidate>
+          <form id="fbForm" novalidate data-clarity-mask="true">
             <!-- Зірки -->
             <p id="fbStarsLabel" class="text-base font-semibold text-ink">Як вам наша кава?</p>
             <div id="fbStars" role="radiogroup" aria-labelledby="fbStarsLabel" class="mt-3 flex items-center gap-1 -ml-1"></div>
@@ -657,7 +761,7 @@
             <!-- P.S. показується лише після 4–5★ (або тега «Класний сайт») -->
             <p id="fbPS" class="mx-auto mt-5 hidden max-w-sm border-t border-ink/10 pt-5 text-sm leading-relaxed text-bean/90">
               P.S. Цей сайт розробила наша студія NZNK Web Studio. Потрібен сайт для вашого бізнесу?
-              <a href="https://nznkwebstudio.vercel.app" data-studio="review_ps" target="_blank" rel="noopener noreferrer" class="dev-link whitespace-nowrap font-medium text-caramel">Переглянути портфоліо →</a>
+              <a href="https://nznkwebstudio.vercel.app/?utm_source=kava_site&utm_medium=referral&utm_campaign=after_review" data-studio="review_ps" target="_blank" rel="noopener noreferrer" class="dev-link whitespace-nowrap font-medium text-caramel">Переглянути портфоліо →</a>
             </p>
             <button id="fbAgain" type="button"
                     class="mt-8 inline-flex items-center justify-center rounded-full border border-ink/30 px-8 py-4 text-sm font-semibold text-ink transition-colors hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
@@ -686,7 +790,7 @@
           <li class="promo-chip">✦ Розумний збір відгуків</li>
           <li class="promo-chip">✦ Швидкість та адаптив</li>
         </ul>
-        <a href="https://nznkwebstudio.vercel.app" data-studio="promo_section" target="_blank" rel="noopener noreferrer" class="promo-cta mt-10">Хочу такий сайт →</a>
+        <a href="https://nznkwebstudio.vercel.app/?utm_source=kava_site&utm_medium=referral&utm_campaign=promo_section" data-studio="promo_section" target="_blank" rel="noopener noreferrer" class="promo-cta mt-10">Хочу такий сайт →</a>
       </div>
       <!-- Декоративний елемент -->
       <div class="hidden select-none items-center justify-center text-[12rem] font-light leading-none tracking-tighter text-[#C59B6D]/15 lg:flex xl:text-[15rem]" aria-hidden="true">&lt;/&gt;</div>
@@ -697,11 +801,20 @@
   <aside id="studioToast" class="studio-toast" aria-label="Інформація про студію-розробника">
     <span class="toast-dot" aria-hidden="true"></span>
     <span class="toast-text">Хочете такий сайт?</span>
-    <a href="https://nznkwebstudio.vercel.app" data-studio="floating_toast" target="_blank" rel="noopener noreferrer" class="toast-cta">NZNK Web Studio <span class="arrow" aria-hidden="true">→</span></a>
+    <a href="https://nznkwebstudio.vercel.app/?utm_source=kava_site&utm_medium=referral&utm_campaign=footer" data-studio="floating_toast" target="_blank" rel="noopener noreferrer" class="toast-cta">NZNK Web Studio <span class="arrow" aria-hidden="true">→</span></a>
     <button type="button" id="toastClose" class="toast-x" aria-label="Закрити повідомлення">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </aside>
+
+  <!-- ===================== COOKIE-БАНЕР ===================== -->
+  <div id="cookieBanner" class="cookie-banner" role="region" aria-label="Повідомлення про cookie">
+    <p class="cookie-text">Ми використовуємо cookie для аналізу роботи сайту. Детальніше — у <button type="button" data-legal="cookies" class="cookie-link">Політиці файлів cookie</button>.</p>
+    <div class="cookie-actions">
+      <button type="button" id="cookieAccept" class="cookie-btn cookie-btn--primary">Добре</button>
+      <button type="button" id="cookieDisable" class="cookie-btn cookie-btn--ghost">Вимкнути</button>
+    </div>
+  </div>
 
   <!-- ===================== FOOTER ===================== -->
   <footer class="relative z-20 border-t border-ink/10 bg-paper">
@@ -737,7 +850,7 @@
       <!-- Нижній рядок: рівно два елементи по краях -->
       <div class="mt-12 flex flex-col gap-3 border-t border-ink/10 pt-6 text-sm sm:flex-row sm:items-center sm:justify-between">
         <p class="text-bean/80">© 2026 NZNK KAVA. Усі права захищено.</p>
-        <a href="https://nznkwebstudio.vercel.app" data-studio="footer" target="_blank" rel="noopener noreferrer" class="dev-link w-fit text-bean">Дизайн та розробка — NZNK Web Studio<span aria-hidden="true" class="ml-0.5">↗</span></a>
+        <a href="https://nznkwebstudio.vercel.app/?utm_source=kava_site&utm_medium=referral&utm_campaign=footer" data-studio="footer" target="_blank" rel="noopener noreferrer" class="dev-link w-fit text-bean">Дизайн та розробка — NZNK Web Studio<span aria-hidden="true" class="ml-0.5">↗</span></a>
       </div>
     </div>
   </footer>
@@ -818,7 +931,10 @@
       function setTheme(theme, save) {
         root.setAttribute('data-theme', theme);
         themeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === theme)));
-        if (save) { try { localStorage.setItem(KEY, theme); } catch (e) {} }
+        if (save) {
+          try { localStorage.setItem(KEY, theme); } catch (e) {}
+          if (window.nznkTrack) nznkTrack('theme_change', { theme: theme });
+        }
         applyHeroVideo(theme);
       }
 
@@ -970,11 +1086,54 @@
     })();
   </script>
 
+  <!-- ===================== COOKIE-БАНЕР + ПОДІЇ ===================== -->
+  <script>
+    (() => {
+      const KEY = 'nznk_cookies';
+      const banner = document.getElementById('cookieBanner');
+
+      // Події GA4: кліки по кнопках Hero
+      document.querySelectorAll('#heroBtn a').forEach(a => a.addEventListener('click', () => {
+        const name = a.getAttribute('href') === '#menu' ? 'open_menu_click' : 'leave_review_click';
+        if (window.nznkTrack) nznkTrack(name, { button_location: 'hero' });
+      }));
+
+      // Банер лише повідомляє: аналітика вже працює з першої секунди (opt-out)
+      let stored = null;
+      try { stored = localStorage.getItem(KEY); } catch (e) {}
+      if (stored === 'accepted' || stored === 'disabled') { banner.remove(); return; }
+
+      const hide = () => {
+        banner.classList.remove('is-visible');
+        document.body.classList.remove('has-cookie-banner');
+        setTimeout(() => banner.remove(), 700);
+      };
+      setTimeout(() => {                              // плавна поява знизу через 1 секунду
+        banner.classList.add('is-visible');
+        document.body.classList.add('has-cookie-banner');
+      }, 1000);
+
+      // «Добре»: лише запам'ятовуємо вибір і ховаємо банер (нічого запускати не треба)
+      document.getElementById('cookieAccept').addEventListener('click', () => {
+        try { localStorage.setItem(KEY, 'accepted'); } catch (e) {}
+        hide();
+      });
+      // «Вимкнути»: opt-out: ga-disable, зупинка Clarity, збереження вибору
+      document.getElementById('cookieDisable').addEventListener('click', () => {
+        if (window.nznkAnalytics) nznkAnalytics.disable();
+        else { try { localStorage.setItem(KEY, 'disabled'); } catch (e) {} }
+        hide();
+      });
+      // Вибір зроблено в політиці cookie: банер більше не потрібен
+      document.addEventListener('nznk:cookie-choice', () => { if (document.body.contains(banner)) hide(); });
+    })();
+  </script>
+
   <!-- ===================== ЮРИДИЧНІ ВІКНА ===================== -->
   <script>
     (() => {
       // Поле, яке ще треба заповнити, позначено <span class="ph">[…]</span> (підсвічується): зараз це лише графік роботи.
-      const DATE = '18 листопада 2026 року';
+      const DATE = '20 грудня 2026 року';
       const ADDRESS = 'проспект Центральний, 24/5, Миколаїв, Миколаївська область, 54000';
       const EMAIL = '<a href="mailto:fopnyzhnyka@gmail.com">fopnyzhnyka@gmail.com</a>';
       const meta = `<p class="meta">Остання редакція: ${DATE}</p>`;
@@ -1011,8 +1170,9 @@
           <h3>Які дані ми можемо обробляти</h3>
           <ul>
             <li><b>Технічні дані</b>: IP-адреса, тип пристрою й браузера, час звернення. Вони передаються під час завантаження сторінки та обробляються хостингом і CDN, що забезпечують роботу сайту.</li>
+            <li><b>Аналітика</b>: знеособлена статистика відвідувань і дій на сайті (Google Analytics 4, Microsoft Clarity), зокрема джерело переходу (UTM-мітки або QR-код). Її можна вимкнути в банері cookie або в Політиці файлів cookie.</li>
             <li><b>Дані, які ви надаєте самі</b>: оцінка та текст у формі відгуку, а також контактні дані, якщо ви вирішите їх залишити.</li>
-            <li><b>Налаштування сайту</b>: обрана тема (світла або нічна) зберігається лише у вашому браузері.</li>
+            <li><b>Налаштування сайту</b>: обрана тема (світла або нічна) та вибір щодо cookie зберігаються лише у вашому браузері. Якщо ви надсилаєте відгук, разом з ним зберігається джерело переходу на сайт (UTM), щоб ми розуміли, звідки прийшов гість.</li>
           </ul>
           <h3>Навіщо ми це робимо</h3>
           <ul>
@@ -1036,15 +1196,17 @@
           <p>Cookie — це невеликі файли, які сайт зберігає у вашому браузері. Схожу роль виконує локальне сховище браузера (localStorage).</p>
           <h3>Що використовує цей сайт</h3>
           <ul>
-            <li><b>Локальне сховище (localStorage)</b>: запам'ятовує обрану вами тему оформлення (світлу або нічну). Це функціональний запис, він не містить персональних даних і не передається нам.</li>
-            <li><b>Рекламні cookie та відстеження</b>: сайт їх не використовує.</li>
+            <li><b>Локальне сховище (localStorage)</b>: запам'ятовує обрану вами тему оформлення та ваш вибір у банері cookie (nznk_cookies). Персональних даних там немає.</li>
+            <li><b>Аналітичні cookie</b>: Google Analytics 4 і Microsoft Clarity. Вони вмикаються одразу під час відкриття сторінки та збирають знеособлену статистику: які розділи й кнопки використовують, тип пристрою й браузера, приблизну географію, джерело переходу (наприклад, QR-код чи UTM-мітка). Clarity також записує взаємодію зі сторінкою (теплові карти, відтворення сесій); текст, який ви вводите у форму відгуку, у записах маскується.</li>
+            <li><b>Рекламні cookie</b>: сайт їх не використовує.</li>
           </ul>
           <h3>Сторонні сервіси</h3>
-          <p>Для роботи сторінки браузер звертається до сторонніх серверів: CDN для відео й зображень (Cloudinary), Google Fonts для шрифтів і CDN для скриптів. Під час таких запитів ці сервіси бачать вашу IP-адресу та технічні дані браузера, як і будь-який сервер. Перехід за посиланням «Відкрити в Google Maps» відкриває сервіс Google, який має власну політику.</p>
-          <h3>Як керувати</h3>
-          <p>Ви можете видалити збережені дані сайту або заборонити cookie в налаштуваннях браузера. Після очищення сховища сайт просто відкриється зі світлою темою за замовчуванням.</p>
+          <p>Для роботи сторінки браузер звертається до сторонніх серверів: CDN для відео й зображень (Cloudinary), Google Fonts для шрифтів, CDN для скриптів, а також сервіси аналітики Google та Microsoft. Під час таких запитів ці сервіси бачать вашу IP-адресу та технічні дані браузера, як і будь-який сервер. Перехід за посиланням «Відкрити в Google Maps» відкриває сервіс Google, який має власну політику.</p>
+          <h3>Як вимкнути аналітику</h3>
+          <p>Натисніть «Вимкнути» у банері cookie або кнопку нижче: ми збережемо ваш вибір у браузері й більше не збиратимемо аналітику. Також можна видалити cookie чи заборонити їх у налаштуваннях браузера.</p>
+          <p><button type="button" data-analytics-toggle class="chip"></button></p>
           <h3>Зміни</h3>
-          <p>Якщо ми додамо аналітику чи інші cookie, ця політика буде оновлена, а за потреби ми запитаємо вашу згоду.</p>` },
+          <p>Якщо ми додамо інші cookie чи сервіси, ця політика буде оновлена.</p>` },
 
         terms: { title: 'Умови використання', html: `${meta}
           <p>Користуючись сайтом NZNK KAVA, ви погоджуєтеся з цими умовами. Якщо ви з ними не згодні, будь ласка, не користуйтеся сайтом.</p>
@@ -1077,12 +1239,23 @@
       const DURATION = reduce ? 0 : 300;
       let lastTrigger = null, closeTimer;
 
+      // Кнопка «Вимкнути / Увімкнути аналітику» у Політиці cookie
+      const syncAnalyticsButtons = () => body.querySelectorAll('[data-analytics-toggle]').forEach(b => {
+        b.textContent = (window.nznkAnalytics && nznkAnalytics.isOff()) ? 'Увімкнути аналітику' : 'Вимкнути аналітику';
+      });
+      body.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-analytics-toggle]');
+        if (!b || !window.nznkAnalytics) return;
+        if (nznkAnalytics.isOff()) nznkAnalytics.enable(); else { nznkAnalytics.disable(); syncAnalyticsButtons(); }
+      });
+
       function openLegal(key, trigger) {
         const doc = LEGAL[key]; if (!doc) return;
         clearTimeout(closeTimer);
         lastTrigger = trigger;
         title.textContent = doc.title;
         body.innerHTML = doc.html;
+        syncAnalyticsButtons();
         body.scrollTop = 0;
         modal.classList.remove('hidden'); modal.classList.add('flex');
         void modal.offsetWidth;
@@ -1384,6 +1557,7 @@
         $('errSubmit').classList.add('hidden');
         if (!validate()) return;
 
+        const utm = (window.nznkUtm && nznkUtm()) || {};
         const payload = {
           source: 'nznk-kava-landing',
           createdAt: new Date().toISOString(),
@@ -1397,6 +1571,11 @@
           // Саме ці назви читає doPost у Google-скрипті: message (коментар) і authorName (ім'я)
           message: comment.value.trim(),
           authorName: nameEl.value.trim(),
+          // Джерело переходу (UTM із sessionStorage): у таблицю потрапить, якщо Apps Script прочитає ці поля
+          utm_source: utm.utm_source || '',
+          utm_medium: utm.utm_medium || '',
+          utm_campaign: utm.utm_campaign || '',
+          trafficSource: [utm.utm_source, utm.utm_medium, utm.utm_campaign].filter(Boolean).join(' / ') || 'direct',
           theme: document.documentElement.getAttribute('data-theme'),
           page: location.href,
           website: $('fbWebsite').value,               // пастка для ботів: має бути порожнім
@@ -1412,7 +1591,13 @@
 
         }
         try {
-          if (!payload.website) await submitFeedback(payload);      // бот (заповнив пастку) отримує «успіх», але нічого не надсилається
+          if (!payload.website) {                                      // бот (заповнив пастку) отримує «успіх», але нічого не надсилається
+            await submitFeedback(payload);
+            if (window.nznkTrack) nznkTrack('review_submitted', {      // без персональних даних
+              rating: payload.rating, sentiment: payload.sentiment, tags_count: payload.tags.length,
+              has_comment: !!payload.comment, has_contact: !!payload.contact, traffic_source: payload.trafficSource
+            });
+          }
           showSuccess(payload);
         } catch (err) {
           if (optimistic) optimistic.remove();
@@ -1447,24 +1632,20 @@
   <!-- ===================== NZNK WEB STUDIO: посилання + тост ===================== -->
   <script>
     (() => {
-      /* Посилання на сайт NZNK Web Studio (одне місце для всіх рекламних посилань).
-         До кожного посилання автоматично додаються target="_blank", rel="noopener noreferrer" і UTM-мітки:
-         utm_source=nznk_kava та utm_medium = promo_section | floating_toast | review_ps | footer. */
-      const STUDIO_URL = 'https://nznkwebstudio.vercel.app';
-
-      function studioHref(medium) {
-        try {
-          const u = new URL(STUDIO_URL);
-          u.searchParams.set('utm_source', 'nznk_kava');
-          u.searchParams.set('utm_medium', medium);
-          return u.toString();
-        } catch (e) {
-          return STUDIO_URL + (STUDIO_URL.includes('?') ? '&' : '?') + 'utm_source=nznk_kava&utm_medium=' + encodeURIComponent(medium);
-        }
-      }
+      /* Посилання на сайт NZNK Web Studio. UTM-мітки вже вписані (utm_source=kava_site, utm_medium=referral):
+         footer та плаваючий бейдж: utm_campaign=footer; блок P.S. після відгуку: utm_campaign=after_review;
+         промо-секція: utm_campaign=promo_section. До всіх посилань додаються target="_blank" та rel="noopener noreferrer". */
+      const STUDIO_BASE = 'https://nznkwebstudio.vercel.app/';
+      const STUDIO_LINKS = {
+        footer:         STUDIO_BASE + '?utm_source=kava_site&utm_medium=referral&utm_campaign=footer',
+        floating_toast: STUDIO_BASE + '?utm_source=kava_site&utm_medium=referral&utm_campaign=footer',
+        review_ps:      STUDIO_BASE + '?utm_source=kava_site&utm_medium=referral&utm_campaign=after_review',
+        promo_section:  STUDIO_BASE + '?utm_source=kava_site&utm_medium=referral&utm_campaign=promo_section',
+      };
       document.querySelectorAll('[data-studio]').forEach(a => {
-        a.href = studioHref(a.dataset.studio);
+        a.href = STUDIO_LINKS[a.dataset.studio] || STUDIO_BASE;
         a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.addEventListener('click', () => window.nznkTrack && nznkTrack('studio_click', { placement: a.dataset.studio }));
       });
 
       // Футер: «Локація» відкриває вікно локації
@@ -1481,7 +1662,8 @@
       let eligible = false, typing = false, promoSeen = false, footerSeen = false;
       const update = () => {
         const modalOpen = document.body.classList.contains('modal-open');
-        toast.classList.toggle('is-visible', eligible && !typing && !promoSeen && !footerSeen && !modalOpen);
+        const cookieOpen = document.body.classList.contains('has-cookie-banner');   // не накладаємось на cookie-банер
+        toast.classList.toggle('is-visible', eligible && !typing && !promoSeen && !footerSeen && !modalOpen && !cookieOpen);
       };
 
       // Умова показу: проскролено понад 50% сторінки АБО минуло 25 секунд
